@@ -1,0 +1,70 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SubCTiers Status</title>
+<style>
+:root{color-scheme:dark;--bg:#1b1b1d;--line:#38383d;--text:#eee;--dim:#98989f;--ok:#23914a;--bad:#c73e3e;--warn:#c98a1b;--gold:#f2b63d}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 system-ui,sans-serif}
+header{height:130px;display:grid;place-items:center;border-bottom:1px solid var(--line);background:linear-gradient(100deg,#1b1b1d 5%,#4a1620 35%,#2a1c38 65%,#1b1b1d 95%)}
+h1{margin:0;font:900 38px Georgia,serif;color:var(--gold);text-shadow:0 3px 0 #000}
+main{max-width:720px;margin:24px auto;padding:0 16px}
+h2{font-size:18px;margin:36px 0 10px}
+#banner{padding:14px 18px;border-radius:4px;background:#55555c;font-size:17px}
+.box{border:1px solid var(--line);border-radius:4px;margin-top:24px}
+.row{padding:12px 16px;border-top:1px solid var(--line)}.row:first-child{border:0}
+.top{display:flex;justify-content:space-between;gap:12px}
+.bars{display:flex;gap:2px;height:30px;margin-top:8px}
+.bars i{flex:1;background:var(--line)}
+.foot{display:flex;justify-content:space-between;color:var(--dim);font-size:12px}
+svg{width:100%;height:140px;display:block}
+.day{border-bottom:1px solid var(--line);padding:4px 0;margin-top:20px;font-weight:700}
+.dim{color:var(--dim)}
+</style></head><body>
+<header><h1>SubCTiers</h1></header>
+<main>
+<div id="banner" role="status">Checking services…</div>
+<div class="box" id="list"></div>
+<div id="metrics"></div>
+<h2>Past incidents</h2><div id="incidents"></div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text)e.textContent=text;return e};
+const days=n=>[...Array(n)].map((_,i)=>new Date(Date.now()-(n-1-i)*864e5).toISOString().slice(0,10));
+async function load(){
+  let data;
+  try{data=await (await fetch('status.json')).json()}
+  catch{$('banner').textContent='Status could not be loaded. Retrying in a minute.';$('banner').style.background='var(--warn)';return}
+  const known=data.services.filter(s=>s.up!==undefined), down=known.filter(s=>!s.up).length;
+  const b=$('banner');
+  b.textContent=!known.length?'Waiting for the first check':down?(down===known.length?'Major outage':'Some systems are down'):known.length<data.services.length?'Some systems have no data yet':'All Systems Operational';
+  b.style.background=down?'var(--bad)':known.length===data.services.length?'var(--ok)':'#55555c';
+  $('list').replaceChildren(...data.services.map(s=>{
+    const row=el('div','row'),top=el('div','top'),state=el('span','',s.up===undefined?'No data':s.up?'Operational':'Down');
+    state.style.color=s.up===undefined?'var(--dim)':s.up?'#3fc46d':'#ff6b6b';
+    top.append(el('strong','',s.name),state);
+    const bars=el('div','bars');let good=0,all=0;
+    for(const d of days(90)){
+      const i=el('i'),v=s.days?.[d];
+      if(v){good+=v[0];all+=v[1];const p=v[0]/v[1];i.style.background=p>=.99?'var(--ok)':p>=.9?'var(--warn)':'var(--bad)';i.title=d+': '+(p*100).toFixed(2)+'% uptime'}
+      else i.title=d+': no data';
+      bars.append(i);
+    }
+    const foot=el('div','foot');
+    foot.append(el('span','','90 days ago'),el('span','',all?(good/all*100).toFixed(2)+'% uptime':'No data'),el('span','','Today'));
+    row.append(top,bars,foot);return row;
+  }));
+  $('metrics').replaceChildren(...data.services.filter(s=>s.graph&&s.times?.length>1).flatMap(s=>{
+    const t=s.times,max=Math.max(...t.map(p=>p[1]),1),box=el('div','box row');
+    box.append(el('div','',t.at(-1)[1]+' ms now, '+max+' ms peak'));
+    const pts=t.map((p,i)=>(i/(t.length-1)*700).toFixed(1)+','+(130-p[1]/max*120).toFixed(1)).join(' ');
+    box.insertAdjacentHTML('beforeend',`<svg viewBox="0 0 700 140" preserveAspectRatio="none"><polyline points="${pts}" fill="none" stroke="#e08a2e" stroke-width="1.5"/></svg>`);
+    return [el('h2','',s.name+' response time'),box];
+  }));
+  $('incidents').replaceChildren(...days(14).reverse().flatMap(d=>{
+    const found=data.incidents.filter(i=>i.date===d);
+    const label=new Date(d).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'});
+    return [el('div','day',label),...(found.length?found.map(i=>el('p','',i.title+': '+i.text)):[el('p','dim','No incidents reported.')])];
+  }));
+}
+load();setInterval(load,60000);
+</script></body></html>
