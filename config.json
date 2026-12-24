@@ -1,0 +1,8 @@
+{
+  "services": [
+    {"id":"mc","name":"SubCTiers Minecraft Server","type":"tcp","host":"play.subctier.xyz","port":25565},
+    {"id":"web","name":"Website","type":"http","url":"https://subctier.xyz"},
+    {"id":"api","name":"Public API","type":"http","url":"https://subctier.xyz/api","graph":true},
+    {"id":"bot","name":"Discord Bot","type":"heartbeat"}
+  ]
+}
